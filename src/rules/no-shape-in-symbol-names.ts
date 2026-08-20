@@ -7,6 +7,18 @@ function containsForbiddenSymbolName(name: string): boolean {
   return name.toLowerCase().includes(FORBIDDEN_SYMBOL_NAME);
 }
 
+/**
+ * A non-computed member property is a name its *owner* chose, not this file.
+ * Reading `schema.shape` off a third-party value is not a naming decision the
+ * author can act on, so reporting it leaves no fix but disabling the rule.
+ */
+function isBorrowedMemberName(node: ESTree.Node): boolean {
+  const { parent } = node;
+  return (
+    parent.type === "MemberExpression" && parent.property === node && parent.computed === false
+  );
+}
+
 /** Ban the case-insensitive substring "shape" in every JavaScript and TypeScript symbol name. */
 export const noForbiddenTermInSymbolNamesRule = defineRule({
   meta: {
@@ -22,7 +34,7 @@ export const noForbiddenTermInSymbolNamesRule = defineRule({
   },
   createOnce(context) {
     const reportForbiddenSymbolName = (node: ESTree.Node & { name: string }) => {
-      if (!containsForbiddenSymbolName(node.name)) return;
+      if (!containsForbiddenSymbolName(node.name) || isBorrowedMemberName(node)) return;
       context.report({
         node,
         messageId: "forbiddenSymbolName",
