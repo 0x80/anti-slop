@@ -39,6 +39,10 @@ function parameterName(parameter: Parameter, sourceText: string): string {
     : sourceText.replace(/\s*:\s*unknown\s*$/u, "");
 }
 
+function declaresTypePredicate(node: ParameterOwner): boolean {
+  return node.returnType?.typeAnnotation.type === "TSTypePredicate";
+}
+
 /** Disallow unknown inputs except explicitly named error-cause enrichment. */
 export const noUnknownParametersRule = defineRule({
   meta: {
@@ -54,6 +58,12 @@ export const noUnknownParametersRule = defineRule({
   },
   createOnce(context) {
     const checkParameters = (node: ParameterOwner) => {
+      /**
+       * A type predicate is the sanctioned boundary this rule exists to push callers
+       * toward, and `unknown` is the only input type that lets it accept an unparsed
+       * value. Flagging it leaves no legal way to declare one.
+       */
+      if (declaresTypePredicate(node)) return;
       for (const parameter of node.params) {
         const annotation = parameterAnnotation(parameter);
         if (annotation?.typeAnnotation.type !== "TSUnknownKeyword") continue;
