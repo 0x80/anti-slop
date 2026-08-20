@@ -72,7 +72,25 @@ function isPlainAliasConsumerUse(node: ESTree.TSType, environment: TypeEnvironme
 	return name !== null && environment.aliases.has(name) && !isInsideTypeAliasDeclaration(node);
 }
 
+/**
+ * A type parameter's constraint bounds what a caller may supply; it is not a
+ * contract callers read values out of. `<T extends Record<string, unknown>>` is
+ * the ordinary way to say "some object shape", and narrowing it to a concrete
+ * value type would defeat the generic.
+ */
+function isTypeParameterConstraint(node: ESTree.TSType): boolean {
+	let current: ESTree.Node = node;
+	let parent: ESTree.Node | null = current.parent;
+	while (parent !== null && parent.type !== "Program") {
+		if (parent.type === "TSTypeParameter" && parent.constraint === current) return true;
+		current = parent;
+		parent = current.parent;
+	}
+	return false;
+}
+
 function shouldReportType(node: ESTree.TSType, environment: TypeEnvironment): boolean {
+	if (isTypeParameterConstraint(node)) return false;
 	if (isPlainAliasConsumerUse(node, environment)) return false;
 	if (classifyUnsafeDictionary(node, environment) === null) return false;
 	let current: ESTree.Node | null = node.parent;
