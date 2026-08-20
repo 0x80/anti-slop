@@ -23,6 +23,20 @@ function isInsideTypeGuard(node: ESTree.Node): boolean {
 	return false;
 }
 
+/**
+ * `typeof x === "undefined"` asks whether a binding exists, not what a value is.
+ * Nothing is being narrowed, so the contract this rule protects is not at stake -
+ * and for a global that may be absent (`document`, `localStorage`, `process`) it is
+ * the only expression that does not throw on a bare reference.
+ */
+function isExistenceProbe(node: ESTree.UnaryExpression): boolean {
+	const { parent } = node;
+	if (parent.type !== "BinaryExpression") return false;
+	if (!["===", "!==", "==", "!="].includes(parent.operator)) return false;
+	const other = parent.left === node ? parent.right : parent.left;
+	return other.type === "Literal" && other.value === "undefined";
+}
+
 /** Disallow runtime typeof checks that narrow unparsed values instead of decoding them. */
 export const noRuntimeTypeofRule = defineRule({
 	meta: {
@@ -57,6 +71,7 @@ export const noRuntimeTypeofRule = defineRule({
 					option.allowInTypeGuards === true;
 				if (
 					node.operator === "typeof" &&
+					!isExistenceProbe(node) &&
 					(!allowInTypeGuards || !isInsideTypeGuard(node))
 				) {
 					context.report({ node, messageId: "runtimeTypeof" });

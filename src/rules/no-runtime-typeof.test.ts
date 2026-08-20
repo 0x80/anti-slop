@@ -8,6 +8,12 @@ const allowInTypeGuards = [{ allowInTypeGuards: true }];
 
 tester.run("anti-slop/no-runtime-typeof", noRuntimeTypeofRule, {
 	valid: [
+		/** Existence probes: nothing is narrowed, and a bare reference would throw. */
+		'const isServer = typeof document === "undefined";',
+		'const hasStorage = typeof localStorage !== "undefined";',
+		'if (typeof globalThis.crypto === "undefined") { throw new Error("no crypto"); }',
+		'const missing = "undefined" === typeof process;',
+
 		"const value = input;",
 		{
 			code: 'function isString(value: unknown): value is string { return typeof value === "string"; }',
