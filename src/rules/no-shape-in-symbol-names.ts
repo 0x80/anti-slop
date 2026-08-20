@@ -13,10 +13,9 @@ function containsForbiddenSymbolName(name: string): boolean {
  * author can act on, so reporting it leaves no fix but disabling the rule.
  */
 function isBorrowedMemberName(node: ESTree.Node): boolean {
-  const { parent } = node;
-  return (
-    parent.type === "MemberExpression" && parent.property === node && parent.computed === false
-  );
+  const parent: ESTree.Node | null = node.parent;
+  if (parent === null || parent.type !== "MemberExpression") return false;
+  return parent.property === node && parent.computed === false;
 }
 
 /** Ban the case-insensitive substring "shape" in every JavaScript and TypeScript symbol name. */
