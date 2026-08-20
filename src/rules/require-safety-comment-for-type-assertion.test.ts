@@ -3,6 +3,32 @@ import { RuleTester } from "oxlint/plugins-dev";
 import { requireSafetyCommentForTypeAssertionRule } from "./require-safety-comment-for-type-assertion.ts";
 
 const tester = new RuleTester({ languageOptions: { parserOptions: { lang: "ts" } } });
+
+tester.run(
+	"anti-slop/require-safety-comment-for-type-assertion (custom markers)",
+	requireSafetyCommentForTypeAssertionRule,
+	{
+		valid: [
+			{
+				code: "declare const value: unknown;\n// INVARIANT: the caller already parsed this\nconst typed = value as string;",
+				options: [{ markers: ["INVARIANT"] }],
+			},
+			{
+				code: "declare const value: unknown;\n// SAFETY: still accepted when listed\nconst typed = value as string;",
+				options: [{ markers: ["INVARIANT", "SAFETY"] }],
+			},
+		],
+		invalid: [
+			{
+				/** The default marker no longer satisfies a rule configured for another. */
+				code: "declare const value: unknown;\n// SAFETY: not the configured marker\nconst typed = value as string;",
+				options: [{ markers: ["INVARIANT"] }],
+				errors: [{ messageId: "missingSafetyComment" }],
+			},
+		],
+	},
+);
+
 const error = { messageId: "missingSafetyComment" };
 
 tester.run(
