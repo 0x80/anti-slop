@@ -25,8 +25,8 @@ Install the bundled Oxlint plugin into the current repository and integrate it w
    This creates `tools/oxlint/anti-slop/`. Pass another relative destination as the first argument when the repository has an established tooling layout. The script refuses to replace an existing destination; only use `--force` after backing up and reviewing existing files.
 
 3. Install current compatible dependencies rather than trusting versions remembered by the agent:
-   - Query `npm view oxlint version` and `npm view @oxlint/plugins version`.
-   - Install the same current version of both packages with the repository's package manager.
+   - **If the repository already depends on `oxlint`, match it.** Read the installed version (`npm ls oxlint`, or the lockfile) and install `@oxlint/plugins` at exactly that version. `@oxlint/plugins` provides the plugin API for one specific `oxlint` build, so a caret range on a repository pinned to an older `oxlint` silently resolves the two to different releases. Pin it exactly rather than by range, so a later `oxlint` bump has to move both together.
+   - **Only when the repository has no `oxlint` yet**, query `npm view oxlint version` and `npm view @oxlint/plugins version` and install the same current version of both.
    - `oxlint` is a development dependency. The copied source imports `@oxlint/plugins`, so install it as a development dependency for a local-only plugin.
    - Do not replace the package manager or rewrite unrelated dependency ranges.
 
