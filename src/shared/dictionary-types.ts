@@ -359,7 +359,9 @@ export function classifyWideningTarget(
 		const wrapped = unwrapped.typeArguments?.params[0];
 		return wrapped === undefined ? null : classifyWideningTarget(wrapped, environment);
 	}
-	if (name === "Record" && isBuiltIn(name, environment)) return { kind: "open dictionary" };
+	if (name === "Record" && isBuiltIn(name, environment)) {
+		return isBroadRecordKey(unwrapped, environment, new Map()) ? { kind: "open dictionary" } : null;
+	}
 	const alias = environment.aliases.get(name);
 	if (alias === undefined) return null;
 	if ((alias.typeParameters?.params.length ?? 0) > 0) {
@@ -380,10 +382,26 @@ export function classifyWideningTarget(
 	return resolved;
 }
 
+/**
+ * `Record<K, V>` only erases evidence when `K` is open. Over a closed key union
+ * the annotation and `satisfies` produce the same type - the same missing-key
+ * error and the same `keyof` - so reporting it asks for an edit that changes
+ * nothing.
+ */
+function isBroadRecordKey(
+	type: ESTree.TSTypeReference,
+	environment: TypeEnvironment,
+	substitutions: TypeAliasEnvironment,
+): boolean {
+	const key = type.typeArguments?.params[0];
+	return key === undefined || isBroadMappedKey(key, environment, substitutions);
+}
+
 function isBroadMappedKey(
 	type: ESTree.TSType,
 	environment: TypeEnvironment,
 	substitutions: TypeAliasEnvironment,
+	visitedAliases: ReadonlySet<string> = new Set(),
 ): boolean {
 	const unwrapped = unwrapTransparentType(type);
 	if (
@@ -395,7 +413,7 @@ function isBroadMappedKey(
 	}
 	if (unwrapped.type === "TSUnionType") {
 		return unwrapped.types.every((member) =>
-			isBroadMappedKey(member, environment, substitutions),
+			isBroadMappedKey(member, environment, substitutions, visitedAliases),
 		);
 	}
 	if (unwrapped.type !== "TSTypeReference") return false;
@@ -403,9 +421,20 @@ function isBroadMappedKey(
 	if (name === null) return false;
 	const substitution = substitutions.get(name);
 	if (substitution !== undefined && !isUnappliedReferenceTo(substitution, name)) {
-		return isBroadMappedKey(substitution, environment, substitutions);
+		return isBroadMappedKey(substitution, environment, substitutions, visitedAliases);
 	}
-	return name === "PropertyKey" && isBuiltIn(name, environment);
+	if (name === "PropertyKey" && isBuiltIn(name, environment)) return true;
+	/**
+	 * Resolve a local alias, so `type Key = string` reads as broad just like
+	 * `string` does. Without this a closed-key check would call every aliased key
+	 * closed and stop reporting genuinely open dictionaries.
+	 */
+	const alias = environment.aliases.get(name);
+	if (alias === undefined || visitedAliases.has(name)) return false;
+	if ((alias.typeParameters?.params.length ?? 0) > 0) return false;
+	const nextVisited = new Set(visitedAliases);
+	nextVisited.add(name);
+	return isBroadMappedKey(alias.typeAnnotation, environment, substitutions, nextVisited);
 }
 
 function classifyAliasBroadTarget(
@@ -448,7 +477,9 @@ function classifyAliasBroadTarget(
 			: classifyAliasBroadTarget(wrapped, environment, substitutions, resolvingAliases);
 	}
 	if (name === "Record" && isBuiltIn(name, environment)) {
-		return { kind: "open dictionary" };
+		return isBroadRecordKey(unwrapped, environment, substitutions)
+			? { kind: "open dictionary" }
+			: null;
 	}
 	const alias = environment.aliases.get(name);
 	if (alias === undefined || resolvingAliases.has(name)) return null;
